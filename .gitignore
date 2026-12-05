@@ -1,0 +1,4 @@
+node_modules
+.agent-sync/*.jsonl
+server/.env
+dist/

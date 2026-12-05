@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  NORMAL
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum LoanStatus {
+  ACTIVE
+  RETURNED
+  OVERDUE
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String
+  role         UserRole   @default(NORMAL)
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  loans        Loan[]
+}
+
+model Book {
+  id                 String   @id @default(cuid())
+  title              String
+  author             String
+  edition            String
+  coverUrl           String?
+  totalQuantity      Int
+  availableQuantity  Int
+  category           String
+  isbn               String?  @unique
+  description        String?
+  createdAt          DateTime @default(now())
+  loans              Loan[]
+}
+
+model Loan {
+  id            String     @id @default(cuid())
+  bookId        String
+  userId        String
+  takenAt       DateTime   @default(now())
+  dueAt         DateTime
+  returnedAt    DateTime?
+  renewals      Int        @default(0)
+  maxRenewals   Int        @default(3)
+  status        LoanStatus @default(ACTIVE)
+  notes         String?
+  book          Book       @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  user          User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([bookId, status])
+}
