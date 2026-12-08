@@ -9,8 +9,9 @@ import { Label } from '../../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Badge } from '../../components/ui/badge';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../components/ui/alert-dialog';
-import { Plus, Search, Pencil, Trash2, UserCheck, UserX } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, UserCheck, UserX, Users as UsersIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { EmptyState, ErrorState, LoadingState } from '../../components/page-state';
 
 const tiposUsuario: { value: UserRole; label: string }[] = [
   { value: 'normal', label: 'Normal' },
@@ -19,12 +20,14 @@ const tiposUsuario: { value: UserRole; label: string }[] = [
 ];
 
 export default function UsersAdmin() {
-  const { obterUsuarios, criarUsuario, atualizarUsuario, excluirUsuario } = useLibraryData();
-  const users = obterUsuarios();
+  const { users, loading, error, refresh, criarUsuario, atualizarUsuario, excluirUsuario } = useLibraryData({
+    users: true,
+  });
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
     nome: '',
@@ -39,49 +42,56 @@ export default function UsersAdmin() {
     user.email.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const resetForm = () => {
+    setFormData({ nome: '', email: '', senha: '', tipo: 'normal', ativo: true });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsSubmitting(true);
 
     try {
       if (editingUser) {
-        atualizarUsuario(editingUser.id, formData);
+        await atualizarUsuario(editingUser.id, formData);
         toast.success('Usuário atualizado!');
         setEditingUser(null);
       } else {
-        criarUsuario(formData);
+        await criarUsuario(formData);
         toast.success('Usuário criado!');
         setIsAddDialogOpen(false);
       }
       resetForm();
-    } catch (error) {
-      toast.error((error as Error).message);
+    } catch (err) {
+      toast.error((err as Error).message || 'Erro ao salvar usuário.');
+    } finally {
+      setIsSubmitting(false);
     }
-  };
-
-  const resetForm = () => {
-    setFormData({ nome: '', email: '', senha: '', tipo: 'normal', ativo: true });
   };
 
   const handleEdit = (user: User) => {
     setFormData({
       nome: user.nome,
       email: user.email,
-      senha: user.senha,
+      senha: '',
       tipo: user.tipo,
       ativo: user.ativo
     });
     setEditingUser(user);
   };
 
-  const handleDelete = () => {
-    if (deletingUser) {
-      try {
-        excluirUsuario(deletingUser.id);
-        toast.success('Usuário removido!');
-      } catch (error) {
-        toast.error((error as Error).message);
-      }
+  const handleDelete = async () => {
+    if (!deletingUser) return;
+
+    setIsSubmitting(true);
+    try {
+      await excluirUsuario(deletingUser.id);
+      toast.success('Usuário desativado!');
       setDeletingUser(null);
+    } catch (err) {
+      toast.error((err as Error).message || 'Erro ao desativar usuário.');
+      setDeletingUser(null);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -91,7 +101,7 @@ export default function UsersAdmin() {
     return <Badge variant="outline">Normal</Badge>;
   };
 
-  const UserForm = () => (
+  const renderUserForm = () => (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="nome">Nome Completo *</Label>
@@ -156,10 +166,21 @@ export default function UsersAdmin() {
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => { setIsAddDialogOpen(false); setEditingUser(null); resetForm(); }}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSubmitting}
+          onClick={() => {
+            setIsAddDialogOpen(false);
+            setEditingUser(null);
+            resetForm();
+          }}
+        >
           Cancelar
         </Button>
-        <Button type="submit">{editingUser ? 'Atualizar' : 'Criar'}</Button>
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Salvando...' : editingUser ? 'Atualizar' : 'Criar'}
+        </Button>
       </DialogFooter>
     </form>
   );
@@ -185,7 +206,7 @@ export default function UsersAdmin() {
               <DialogTitle>Criar Novo Usuário</DialogTitle>
               <DialogDescription>Preencha os dados do novo usuário</DialogDescription>
             </DialogHeader>
-            <UserForm />
+            {renderUserForm()}
           </DialogContent>
         </Dialog>
       </div>
@@ -204,37 +225,51 @@ export default function UsersAdmin() {
         </CardContent>
       </Card>
 
-      <div className="space-y-3">
-        {filteredUsers.map((user) => (
-          <Card key={user.id}>
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-4 flex-1">
-                  <div className="rounded-full p-3 bg-muted">
-                    {user.ativo ? <UserCheck className="h-5 w-5" /> : <UserX className="h-5 w-5 text-muted-foreground" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <p className="font-medium">{user.nome}</p>
-                      {getTipoBadge(user.tipo)}
-                      {!user.ativo && <Badge variant="destructive">Inativo</Badge>}
+      {loading ? (
+        <LoadingState message="Carregando usuários..." />
+      ) : error ? (
+        <ErrorState message={error} onRetry={refresh} />
+      ) : filteredUsers.length === 0 ? (
+        <EmptyState
+          icon={<UsersIcon className="h-12 w-12" />}
+          title="Nenhum usuário encontrado"
+          description="Tente ajustar os termos de busca."
+        />
+      ) : (
+        <div className="space-y-3">
+          {filteredUsers.map((user) => (
+            <Card key={user.id}>
+              <CardContent className="pt-6">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 flex-1">
+                    <div className="rounded-full p-3 bg-muted">
+                      {user.ativo ? <UserCheck className="h-5 w-5" /> : <UserX className="h-5 w-5 text-muted-foreground" />}
                     </div>
-                    <p className="text-sm text-muted-foreground">{user.email}</p>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        <p className="font-medium">{user.nome}</p>
+                        {getTipoBadge(user.tipo)}
+                        {!user.ativo && <Badge variant="destructive">Inativo</Badge>}
+                      </div>
+                      <p className="text-sm text-muted-foreground">{user.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => handleEdit(user)}>
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    {user.ativo && (
+                      <Button variant="destructive" size="sm" onClick={() => setDeletingUser(user)} title="Desativar usuário">
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => handleEdit(user)}>
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button variant="destructive" size="sm" onClick={() => setDeletingUser(user)}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <Dialog open={!!editingUser} onOpenChange={(open) => !open && setEditingUser(null)}>
         <DialogContent className="max-w-lg">
@@ -242,21 +277,27 @@ export default function UsersAdmin() {
             <DialogTitle>Editar Usuário</DialogTitle>
             <DialogDescription>Atualize os dados do usuário</DialogDescription>
           </DialogHeader>
-          <UserForm />
+          {renderUserForm()}
         </DialogContent>
       </Dialog>
 
       <AlertDialog open={!!deletingUser} onOpenChange={(open) => !open && setDeletingUser(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
+            <AlertDialogTitle>Confirmar desativação</AlertDialogTitle>
             <AlertDialogDescription>
-              Excluir usuário "{deletingUser?.nome}"?
+              Desativar o usuário "{deletingUser?.nome}"? O histórico de empréstimos será preservado e o acesso ao sistema será bloqueado.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground">Excluir</AlertDialogAction>
+            <AlertDialogCancel disabled={isSubmitting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              disabled={isSubmitting}
+              className="bg-destructive text-destructive-foreground"
+            >
+              {isSubmitting ? 'Desativando...' : 'Desativar'}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

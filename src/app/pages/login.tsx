@@ -1,17 +1,17 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router';
+import { Navigate, useNavigate } from 'react-router';
 import { useAuth } from '../contexts/auth-context';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { BookOpen, AlertCircle } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function Login() {
   const navigate = useNavigate();
-  const { login, register, isAuthenticated } = useAuth();
+  const { login, register, isAuthenticated, isLoading: isRestoringSession } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
 
   const [loginData, setLoginData] = useState({
@@ -26,10 +26,8 @@ export default function Login() {
     confirmarSenha: ''
   });
 
-  // Redirecionar se já estiver autenticado
-  if (isAuthenticated) {
-    navigate('/catalogo');
-    return null;
+  if (!isRestoringSession && isAuthenticated) {
+    return <Navigate to="/catalogo" replace />;
   }
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -37,15 +35,11 @@ export default function Login() {
     setIsLoading(true);
 
     try {
-      const success = await login(loginData.email, loginData.senha);
-      if (success) {
-        toast.success('Login realizado com sucesso!');
-        navigate('/catalogo');
-      } else {
-        toast.error('Email ou senha incorretos');
-      }
+      await login(loginData.email, loginData.senha);
+      toast.success('Login realizado com sucesso!');
+      navigate('/catalogo');
     } catch (error) {
-      toast.error('Erro ao fazer login');
+      toast.error((error as Error).message || 'Erro ao fazer login');
     } finally {
       setIsLoading(false);
     }
@@ -67,15 +61,11 @@ export default function Login() {
     setIsLoading(true);
 
     try {
-      const success = await register(registerData.nome, registerData.email, registerData.senha);
-      if (success) {
-        toast.success('Cadastro realizado com sucesso!');
-        navigate('/catalogo');
-      } else {
-        toast.error('Email já cadastrado');
-      }
+      await register(registerData.nome, registerData.email, registerData.senha);
+      toast.success('Cadastro realizado com sucesso!');
+      navigate('/catalogo');
     } catch (error) {
-      toast.error('Erro ao fazer cadastro');
+      toast.error((error as Error).message || 'Erro ao fazer cadastro');
     } finally {
       setIsLoading(false);
     }
@@ -129,15 +119,6 @@ export default function Login() {
                       onChange={(e) => setLoginData({ ...loginData, senha: e.target.value })}
                       required
                     />
-                  </div>
-                  
-                  <div className="bg-muted/50 p-3 rounded-md border">
-                    <p className="text-xs font-medium mb-2">Credenciais de teste:</p>
-                    <div className="text-xs space-y-1">
-                      <p><strong>Super Admin:</strong> admin@biblioteca.edu / admin123</p>
-                      <p><strong>Admin:</strong> joao@biblioteca.edu / admin123</p>
-                      <p><strong>Usuário:</strong> maria@universidade.edu / user123</p>
-                    </div>
                   </div>
                 </CardContent>
                 <CardFooter className="flex flex-col gap-2">

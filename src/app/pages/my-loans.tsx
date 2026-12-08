@@ -2,7 +2,7 @@ import { useLibraryData } from '../hooks/useLibraryData';
 import { useAuth } from '../contexts/auth-context';
 import { Loan } from '../types';
 import { Button } from '../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../components/ui/alert-dialog';
@@ -12,11 +12,16 @@ import { format, differenceInDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useState } from 'react';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
+import { EmptyState, ErrorState, LoadingState } from '../components/page-state';
 
 export default function MyLoans() {
   const { user } = useAuth();
-  const { loans, books, renovarEmprestimo, devolverEmprestimo } = useLibraryData();
+  const { loans, books, loading, error, refresh, renovarEmprestimo } = useLibraryData({
+    books: true,
+    loans: true,
+  });
   const [renewingLoan, setRenewingLoan] = useState<Loan | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!user) {
     return null;
@@ -26,21 +31,25 @@ export default function MyLoans() {
   const activeLoans = userLoans.filter(l => l.status === 'ativo' || l.status === 'atrasado');
   const returnedLoans = userLoans.filter(l => l.status === 'devolvido');
 
-  const handleRenew = () => {
+  const handleRenew = async () => {
     if (!renewingLoan) return;
 
+    setIsSubmitting(true);
     try {
-      renovarEmprestimo(renewingLoan.id);
-      toast.success('Empréstimo renovado com sucesso! Novo prazo: 10 dias.');
+      await renovarEmprestimo(renewingLoan.id);
+      toast.success('Empréstimo renovado com sucesso! Novo prazo: +10 dias.');
       setRenewingLoan(null);
-    } catch (error) {
-      toast.error((error as Error).message);
+    } catch (err) {
+      toast.error((err as Error).message || 'Erro ao renovar empréstimo.');
       setRenewingLoan(null);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const getBookCover = (livroId: string) => {
-    const book = books.find(b => b.id === livroId);
+  const getBookCover = (loan: Loan) => {
+    if (loan.livroUrlCapa) return loan.livroUrlCapa;
+    const book = books.find(b => b.id === loan.livroId);
     return book?.urlCapa || '';
   };
 
@@ -56,7 +65,7 @@ export default function MyLoans() {
           <div className="flex items-start gap-4">
             <div className="w-16 h-24 flex-shrink-0 bg-muted rounded overflow-hidden">
               <ImageWithFallback
-                src={getBookCover(loan.livroId)}
+                src={getBookCover(loan)}
                 alt={loan.livroTitulo}
                 className="w-full h-full object-cover"
               />
@@ -137,7 +146,7 @@ export default function MyLoans() {
                 variant={canRenew ? 'default' : 'secondary'}
               >
                 <RotateCw className="h-4 w-4 mr-2" />
-                {canRenew ? 'Renovar Empréstimo' : 'Renovações Esgotadas'}
+                {canRenew ? 'Renovar Empréstimo' : isOverdue ? 'Empréstimo Atrasado' : 'Renovações Esgotadas'}
               </Button>
             </div>
           )}
@@ -177,97 +186,97 @@ export default function MyLoans() {
         </p>
       </div>
 
-      {/* Estatísticas Rápidas */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Empréstimos Ativos</CardTitle>
-            <BookOpen className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{activeLoans.length}</div>
-            <p className="text-xs text-muted-foreground">
-              {activeLoans.filter(l => l.status === 'atrasado').length} atrasados
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total de Empréstimos</CardTitle>
-            <Calendar className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{userLoans.length}</div>
-            <p className="text-xs text-muted-foreground">
-              {returnedLoans.length} devolvidos
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Renovações Disponíveis</CardTitle>
-            <RotateCw className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {activeLoans.reduce((sum, loan) => sum + (loan.maxRenovacoes - loan.renovacoes), 0)}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              nos empréstimos ativos
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Lista de Empréstimos */}
-      <Tabs defaultValue="active" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="active">
-            Ativos ({activeLoans.length})
-          </TabsTrigger>
-          <TabsTrigger value="returned">
-            Devolvidos ({returnedLoans.length})
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="active" className="mt-6 space-y-4">
-          {activeLoans.length === 0 ? (
+      {loading ? (
+        <LoadingState message="Carregando seus empréstimos..." />
+      ) : error ? (
+        <ErrorState message={error} onRetry={refresh} />
+      ) : (
+        <>
+          {/* Estatísticas Rápidas */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <BookOpen className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-lg font-medium mb-2">Nenhum empréstimo ativo</p>
-                <p className="text-sm text-muted-foreground text-center max-w-md">
-                  Você não possui empréstimos ativos no momento. Acesse o catálogo para solicitar novos livros.
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Empréstimos Ativos</CardTitle>
+                <BookOpen className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{activeLoans.length}</div>
+                <p className="text-xs text-muted-foreground">
+                  {activeLoans.filter(l => l.status === 'atrasado').length} atrasados
                 </p>
               </CardContent>
             </Card>
-          ) : (
-            activeLoans
-              .sort((a, b) => new Date(a.dataDevolucaoPrevista).getTime() - new Date(b.dataDevolucaoPrevista).getTime())
-              .map(loan => <LoanCard key={loan.id} loan={loan} />)
-          )}
-        </TabsContent>
 
-        <TabsContent value="returned" className="mt-6 space-y-4">
-          {returnedLoans.length === 0 ? (
             <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <CheckCircle className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-lg font-medium mb-2">Nenhum histórico de devolução</p>
-                <p className="text-sm text-muted-foreground text-center max-w-md">
-                  Você ainda não devolveu nenhum livro.
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Total de Empréstimos</CardTitle>
+                <Calendar className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">{userLoans.length}</div>
+                <p className="text-xs text-muted-foreground">
+                  {returnedLoans.length} devolvidos
                 </p>
               </CardContent>
             </Card>
-          ) : (
-            returnedLoans
-              .sort((a, b) => new Date(b.dataDevolucaoReal || b.dataRetirada).getTime() - new Date(a.dataDevolucaoReal || a.dataRetirada).getTime())
-              .map(loan => <LoanCard key={loan.id} loan={loan} />)
-          )}
-        </TabsContent>
-      </Tabs>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Renovações Disponíveis</CardTitle>
+                <RotateCw className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold">
+                  {activeLoans.reduce((sum, loan) => sum + (loan.maxRenovacoes - loan.renovacoes), 0)}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  nos empréstimos ativos
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Lista de Empréstimos */}
+          <Tabs defaultValue="active" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="active">
+                Ativos ({activeLoans.length})
+              </TabsTrigger>
+              <TabsTrigger value="returned">
+                Devolvidos ({returnedLoans.length})
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="active" className="mt-6 space-y-4">
+              {activeLoans.length === 0 ? (
+                <EmptyState
+                  icon={<BookOpen className="h-12 w-12" />}
+                  title="Nenhum empréstimo ativo"
+                  description="Você não possui empréstimos ativos no momento. Acesse o catálogo para solicitar novos livros."
+                />
+              ) : (
+                activeLoans
+                  .sort((a, b) => new Date(a.dataDevolucaoPrevista).getTime() - new Date(b.dataDevolucaoPrevista).getTime())
+                  .map(loan => <LoanCard key={loan.id} loan={loan} />)
+              )}
+            </TabsContent>
+
+            <TabsContent value="returned" className="mt-6 space-y-4">
+              {returnedLoans.length === 0 ? (
+                <EmptyState
+                  icon={<CheckCircle className="h-12 w-12" />}
+                  title="Nenhum histórico de devolução"
+                  description="Você ainda não devolveu nenhum livro."
+                />
+              ) : (
+                returnedLoans
+                  .sort((a, b) => new Date(b.dataDevolucaoReal || b.dataRetirada).getTime() - new Date(a.dataDevolucaoReal || a.dataRetirada).getTime())
+                  .map(loan => <LoanCard key={loan.id} loan={loan} />)
+              )}
+            </TabsContent>
+          </Tabs>
+        </>
+      )}
 
       {/* Dialog de Confirmação de Renovação */}
       <AlertDialog open={!!renewingLoan} onOpenChange={(open) => !open && setRenewingLoan(null)}>
@@ -283,8 +292,10 @@ export default function MyLoans() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRenew}>Confirmar Renovação</AlertDialogAction>
+            <AlertDialogCancel disabled={isSubmitting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRenew} disabled={isSubmitting}>
+              {isSubmitting ? 'Renovando...' : 'Confirmar Renovação'}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -4,7 +4,6 @@ export interface User {
   id: string;
   nome: string;
   email: string;
-  senha: string; // Hash simulado
   tipo: UserRole;
   ativo: boolean;
   criadoEm: string;
@@ -28,6 +27,7 @@ export interface Loan {
   id: string;
   livroId: string;
   livroTitulo: string;
+  livroUrlCapa?: string;
   usuarioId: string;
   usuarioNome: string;
   usuarioEmail: string;
