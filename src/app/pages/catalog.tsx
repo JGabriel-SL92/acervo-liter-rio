@@ -13,6 +13,7 @@ import { Label } from '../components/ui/label';
 import { BookOpen, Search, Filter, BookMarked, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
+import { EmptyState, ErrorState, LoadingState } from '../components/page-state';
 
 const categorias = [
   'Todas',
@@ -28,22 +29,23 @@ const categorias = [
 ];
 
 export default function Catalog() {
-  const { books, criarEmprestimo } = useLibraryData();
+  const { books, loading, error, refresh, criarEmprestimo } = useLibraryData({ books: true });
   const { user, isAuthenticated } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('Todas');
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [isLoanDialogOpen, setIsLoanDialogOpen] = useState(false);
   const [observacoes, setObservacoes] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const filteredBooks = books.filter(book => {
-    const matchesSearch = 
+    const matchesSearch =
       book.titulo.toLowerCase().includes(searchTerm.toLowerCase()) ||
       book.autor.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (book.isbn && book.isbn.toLowerCase().includes(searchTerm.toLowerCase()));
-    
+
     const matchesCategory = categoryFilter === 'Todas' || book.categoria === categoryFilter;
-    
+
     return matchesSearch && matchesCategory;
   });
 
@@ -62,24 +64,20 @@ export default function Catalog() {
     setIsLoanDialogOpen(true);
   };
 
-  const confirmLoan = () => {
+  const confirmLoan = async () => {
     if (!selectedBook || !user) return;
 
+    setIsSubmitting(true);
     try {
-      criarEmprestimo(
-        selectedBook.id,
-        user.id,
-        user.nome,
-        user.email,
-        observacoes
-      );
-
+      await criarEmprestimo(selectedBook.id, observacoes);
       toast.success('Empréstimo realizado com sucesso! Você tem 10 dias para devolução.');
       setIsLoanDialogOpen(false);
       setSelectedBook(null);
       setObservacoes('');
-    } catch (error) {
-      toast.error((error as Error).message);
+    } catch (err) {
+      toast.error((err as Error).message || 'Não foi possível solicitar o empréstimo.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -134,16 +132,16 @@ export default function Catalog() {
       </Card>
 
       {/* Grade de Livros */}
-      {filteredBooks.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <BookOpen className="h-12 w-12 text-muted-foreground mb-4" />
-            <p className="text-lg font-medium mb-2">Nenhum livro encontrado</p>
-            <p className="text-sm text-muted-foreground text-center">
-              Tente ajustar os filtros de busca
-            </p>
-          </CardContent>
-        </Card>
+      {loading ? (
+        <LoadingState message="Carregando catálogo..." />
+      ) : error ? (
+        <ErrorState message={error} onRetry={refresh} />
+      ) : filteredBooks.length === 0 ? (
+        <EmptyState
+          icon={<BookOpen className="h-12 w-12" />}
+          title="Nenhum livro encontrado"
+          description={books.length === 0 ? 'O acervo ainda não possui livros cadastrados.' : 'Tente ajustar os filtros de busca'}
+        />
       ) : (
         <>
           <div className="text-sm text-muted-foreground mb-2">
@@ -263,11 +261,11 @@ export default function Catalog() {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsLoanDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setIsLoanDialogOpen(false)} disabled={isSubmitting}>
               Cancelar
             </Button>
-            <Button onClick={confirmLoan}>
-              Confirmar Empréstimo
+            <Button onClick={confirmLoan} disabled={isSubmitting}>
+              {isSubmitting ? 'Confirmando...' : 'Confirmar Empréstimo'}
             </Button>
           </DialogFooter>
         </DialogContent>

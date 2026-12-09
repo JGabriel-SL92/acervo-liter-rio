@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Navigate } from 'react-router';
 import { useAuth } from '../contexts/auth-context';
 import { UserRole } from '../types';
+import { LoadingState } from './page-state';
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -9,7 +10,15 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="p-6">
+        <LoadingState message="Verificando sessão..." />
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/entrar" replace />;

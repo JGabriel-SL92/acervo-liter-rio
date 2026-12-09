@@ -13,6 +13,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Plus, Search, Pencil, Trash2, BookOpen, Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import { ImageWithFallback } from '../../components/figma/ImageWithFallback';
+import { EmptyState, ErrorState, LoadingState } from '../../components/page-state';
 
 const categorias = [
   'Todas',
@@ -28,12 +29,15 @@ const categorias = [
 ];
 
 export default function BooksAdmin() {
-  const { books, adicionarLivro, atualizarLivro, excluirLivro } = useLibraryData();
+  const { books, loading, error, refresh, adicionarLivro, atualizarLivro, excluirLivro } = useLibraryData({
+    books: true,
+  });
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('Todas');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [deletingBook, setDeletingBook] = useState<Book | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
     titulo: '',
@@ -47,31 +51,15 @@ export default function BooksAdmin() {
   });
 
   const filteredBooks = books.filter(book => {
-    const matchesSearch = 
+    const matchesSearch =
       book.titulo.toLowerCase().includes(searchTerm.toLowerCase()) ||
       book.autor.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (book.isbn && book.isbn.toLowerCase().includes(searchTerm.toLowerCase()));
-    
+
     const matchesCategory = categoryFilter === 'Todas' || book.categoria === categoryFilter;
-    
+
     return matchesSearch && matchesCategory;
   });
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (editingBook) {
-      atualizarLivro(editingBook.id, formData);
-      toast.success('Livro atualizado com sucesso!');
-      setEditingBook(null);
-    } else {
-      adicionarLivro(formData);
-      toast.success('Livro adicionado ao acervo!');
-      setIsAddDialogOpen(false);
-    }
-
-    resetForm();
-  };
 
   const resetForm = () => {
     setFormData({
@@ -84,6 +72,33 @@ export default function BooksAdmin() {
       isbn: '',
       descricao: ''
     });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!formData.categoria) {
+      toast.error('Selecione uma categoria.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      if (editingBook) {
+        await atualizarLivro(editingBook.id, formData);
+        toast.success('Livro atualizado com sucesso!');
+        setEditingBook(null);
+      } else {
+        await adicionarLivro(formData);
+        toast.success('Livro adicionado ao acervo!');
+        setIsAddDialogOpen(false);
+      }
+      resetForm();
+    } catch (err) {
+      toast.error((err as Error).message || 'Erro ao salvar livro.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleEdit = (book: Book) => {
@@ -100,19 +115,23 @@ export default function BooksAdmin() {
     setEditingBook(book);
   };
 
-  const handleDelete = () => {
-    if (deletingBook) {
-      try {
-        excluirLivro(deletingBook.id);
-        toast.success('Livro removido do acervo!');
-      } catch (error) {
-        toast.error((error as Error).message);
-      }
+  const handleDelete = async () => {
+    if (!deletingBook) return;
+
+    setIsSubmitting(true);
+    try {
+      await excluirLivro(deletingBook.id);
+      toast.success('Livro removido do acervo!');
       setDeletingBook(null);
+    } catch (err) {
+      toast.error((err as Error).message || 'Erro ao remover livro.');
+      setDeletingBook(null);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const BookForm = () => (
+  const renderBookForm = () => (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
@@ -178,20 +197,22 @@ export default function BooksAdmin() {
             type="number"
             min="1"
             value={formData.quantidadeTotal}
-            onChange={(e) => setFormData({ ...formData, quantidadeTotal: parseInt(e.target.value) })}
+            onChange={(e) => {
+              const parsed = parseInt(e.target.value, 10);
+              setFormData({ ...formData, quantidadeTotal: Number.isNaN(parsed) ? 1 : parsed });
+            }}
             required
           />
         </div>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="urlCapa">URL da Capa *</Label>
+        <Label htmlFor="urlCapa">URL da Capa</Label>
         <Input
           id="urlCapa"
           type="url"
           value={formData.urlCapa}
           onChange={(e) => setFormData({ ...formData, urlCapa: e.target.value })}
-          required
           placeholder="https://exemplo.com/capa.jpg"
         />
       </div>
@@ -211,6 +232,7 @@ export default function BooksAdmin() {
         <Button
           type="button"
           variant="outline"
+          disabled={isSubmitting}
           onClick={() => {
             setIsAddDialogOpen(false);
             setEditingBook(null);
@@ -219,8 +241,8 @@ export default function BooksAdmin() {
         >
           Cancelar
         </Button>
-        <Button type="submit">
-          {editingBook ? 'Atualizar' : 'Adicionar'}
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Salvando...' : editingBook ? 'Atualizar' : 'Adicionar'}
         </Button>
       </DialogFooter>
     </form>
@@ -249,7 +271,7 @@ export default function BooksAdmin() {
                 Preencha os dados do livro para adicionar ao acervo
               </DialogDescription>
             </DialogHeader>
-            <BookForm />
+            {renderBookForm()}
           </DialogContent>
         </Dialog>
       </div>
@@ -283,47 +305,59 @@ export default function BooksAdmin() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {filteredBooks.map((book) => (
-          <Card key={book.id} className="flex flex-col overflow-hidden">
-            <div className="aspect-[2/3] relative bg-muted">
-              <ImageWithFallback
-                src={book.urlCapa}
-                alt={book.titulo}
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div className="p-4 flex-1 flex flex-col gap-3">
-              <div>
-                <Badge variant="secondary" className="text-xs mb-2">{book.categoria}</Badge>
-                <h3 className="font-semibold line-clamp-2 text-sm">{book.titulo}</h3>
-                <p className="text-xs text-muted-foreground line-clamp-1">{book.autor}</p>
+      {loading ? (
+        <LoadingState message="Carregando acervo..." />
+      ) : error ? (
+        <ErrorState message={error} onRetry={refresh} />
+      ) : filteredBooks.length === 0 ? (
+        <EmptyState
+          icon={<BookOpen className="h-12 w-12" />}
+          title="Nenhum livro encontrado"
+          description={books.length === 0 ? 'Clique em "Adicionar Livro" para cadastrar o primeiro título.' : 'Tente ajustar os filtros de busca.'}
+        />
+      ) : (
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filteredBooks.map((book) => (
+            <Card key={book.id} className="flex flex-col overflow-hidden">
+              <div className="aspect-[2/3] relative bg-muted">
+                <ImageWithFallback
+                  src={book.urlCapa}
+                  alt={book.titulo}
+                  className="w-full h-full object-cover"
+                />
               </div>
-              <div className="text-xs space-y-1 flex-1">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Edição:</span>
-                  <span>{book.edicao}</span>
+              <div className="p-4 flex-1 flex flex-col gap-3">
+                <div>
+                  <Badge variant="secondary" className="text-xs mb-2">{book.categoria}</Badge>
+                  <h3 className="font-semibold line-clamp-2 text-sm">{book.titulo}</h3>
+                  <p className="text-xs text-muted-foreground line-clamp-1">{book.autor}</p>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Disponíveis:</span>
-                  <Badge variant={book.quantidadeDisponivel > 0 ? 'default' : 'destructive'} className="text-xs">
-                    {book.quantidadeDisponivel} / {book.quantidadeTotal}
-                  </Badge>
+                <div className="text-xs space-y-1 flex-1">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Edição:</span>
+                    <span>{book.edicao}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Disponíveis:</span>
+                    <Badge variant={book.quantidadeDisponivel > 0 ? 'default' : 'destructive'} className="text-xs">
+                      {book.quantidadeDisponivel} / {book.quantidadeTotal}
+                    </Badge>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" className="flex-1" onClick={() => handleEdit(book)}>
+                    <Pencil className="h-3 w-3 mr-1" />
+                    Editar
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={() => setDeletingBook(book)}>
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" className="flex-1" onClick={() => handleEdit(book)}>
-                  <Pencil className="h-3 w-3 mr-1" />
-                  Editar
-                </Button>
-                <Button variant="destructive" size="sm" onClick={() => setDeletingBook(book)}>
-                  <Trash2 className="h-3 w-3" />
-                </Button>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <Dialog open={!!editingBook} onOpenChange={(open) => !open && setEditingBook(null)}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -331,22 +365,26 @@ export default function BooksAdmin() {
             <DialogTitle>Editar Livro</DialogTitle>
             <DialogDescription>Atualize as informações do livro</DialogDescription>
           </DialogHeader>
-          <BookForm />
+          {renderBookForm()}
         </DialogContent>
       </Dialog>
 
       <AlertDialog open={!!deletingBook} onOpenChange={(open) => !open && setDeletingBook(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
+            <AlertDialogTitle>Confirmar remoção</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem certeza que deseja remover "{deletingBook?.titulo}"?
+              Tem certeza que deseja remover "{deletingBook?.titulo}" do catálogo? O histórico de empréstimos será preservado.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              Excluir
+            <AlertDialogCancel disabled={isSubmitting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              disabled={isSubmitting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isSubmitting ? 'Removendo...' : 'Remover'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -41,8 +41,11 @@ model Book {
   category           String
   isbn               String?  @unique
   description        String?
+  active             Boolean  @default(true)
   createdAt          DateTime @default(now())
   loans              Loan[]
+
+  @@index([active])
 }
 
 model Loan {

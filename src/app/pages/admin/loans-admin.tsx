@@ -6,45 +6,47 @@ import { Card, CardContent } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../components/ui/alert-dialog';
-import { Search, CheckCircle, Trash2 } from 'lucide-react';
+import { Search, CheckCircle, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { format, differenceInDays } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
 import { Loan } from '../../types';
+import { EmptyState, ErrorState, LoadingState } from '../../components/page-state';
 
 export default function LoansAdmin() {
-  const { loans, devolverEmprestimo, excluirEmprestimo } = useLibraryData();
+  const { loans, loading, error, refresh, devolverEmprestimo } = useLibraryData({ loans: true });
   const [searchTerm, setSearchTerm] = useState('');
   const [returningLoan, setReturningLoan] = useState<Loan | null>(null);
-  const [deletingLoan, setDeletingLoan] = useState<Loan | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const filterLoans = (status: string) => {
-    return loans.filter(loan => {
-      const matchesSearch = 
-        loan.livroTitulo.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        loan.usuarioNome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        loan.usuarioEmail.toLowerCase().includes(searchTerm.toLowerCase());
+    return loans
+      .filter(loan => {
+        const matchesSearch =
+          loan.livroTitulo.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          loan.usuarioNome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          loan.usuarioEmail.toLowerCase().includes(searchTerm.toLowerCase());
 
-      if (status === 'ativos') return (loan.status === 'ativo' || loan.status === 'atrasado') && matchesSearch;
-      if (status === 'atrasados') return loan.status === 'atrasado' && matchesSearch;
-      if (status === 'devolvidos') return loan.status === 'devolvido' && matchesSearch;
-      return matchesSearch;
-    }).sort((a, b) => new Date(b.dataRetirada).getTime() - new Date(a.dataRetirada).getTime());
+        if (status === 'ativos') return (loan.status === 'ativo' || loan.status === 'atrasado') && matchesSearch;
+        if (status === 'atrasados') return loan.status === 'atrasado' && matchesSearch;
+        if (status === 'devolvidos') return loan.status === 'devolvido' && matchesSearch;
+        return matchesSearch;
+      })
+      .sort((a, b) => new Date(b.dataRetirada).getTime() - new Date(a.dataRetirada).getTime());
   };
 
-  const handleReturn = () => {
-    if (returningLoan) {
-      devolverEmprestimo(returningLoan.id);
+  const handleReturn = async () => {
+    if (!returningLoan) return;
+
+    setIsSubmitting(true);
+    try {
+      await devolverEmprestimo(returningLoan.id);
       toast.success('Devolução registrada!');
       setReturningLoan(null);
-    }
-  };
-
-  const handleDelete = () => {
-    if (deletingLoan) {
-      excluirEmprestimo(deletingLoan.id);
-      toast.success('Empréstimo removido!');
-      setDeletingLoan(null);
+    } catch (err) {
+      toast.error((err as Error).message || 'Erro ao registrar devolução.');
+      setReturningLoan(null);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -81,18 +83,30 @@ export default function LoansAdmin() {
             </div>
             <div className="flex gap-2">
               {loan.status !== 'devolvido' && (
-                <Button size="sm" onClick={() => setReturningLoan(loan)}>
-                  <CheckCircle className="h-4 w-4" />
+                <Button size="sm" onClick={() => setReturningLoan(loan)} title="Registrar devolução">
+                  <CheckCircle className="h-4 w-4 mr-1" />
+                  Devolver
                 </Button>
               )}
-              <Button size="sm" variant="destructive" onClick={() => setDeletingLoan(loan)}>
-                <Trash2 className="h-4 w-4" />
-              </Button>
             </div>
           </div>
         </CardContent>
       </Card>
     );
+  };
+
+  const renderTabContent = (status: string, emptyTitle: string) => {
+    const list = filterLoans(status);
+    if (list.length === 0) {
+      return (
+        <EmptyState
+          icon={<FileText className="h-12 w-12" />}
+          title={emptyTitle}
+          description={searchTerm ? 'Nenhum empréstimo corresponde à busca.' : undefined}
+        />
+      );
+    }
+    return list.map(loan => <LoanRow key={loan.id} loan={loan} />);
   };
 
   return (
@@ -118,25 +132,31 @@ export default function LoansAdmin() {
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="ativos">
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="ativos">Ativos ({loans.filter(l => l.status === 'ativo' || l.status === 'atrasado').length})</TabsTrigger>
-          <TabsTrigger value="atrasados">Atrasados ({loans.filter(l => l.status === 'atrasado').length})</TabsTrigger>
-          <TabsTrigger value="devolvidos">Devolvidos ({loans.filter(l => l.status === 'devolvido').length})</TabsTrigger>
-        </TabsList>
+      {loading ? (
+        <LoadingState message="Carregando empréstimos..." />
+      ) : error ? (
+        <ErrorState message={error} onRetry={refresh} />
+      ) : (
+        <Tabs defaultValue="ativos">
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="ativos">Ativos ({loans.filter(l => l.status === 'ativo' || l.status === 'atrasado').length})</TabsTrigger>
+            <TabsTrigger value="atrasados">Atrasados ({loans.filter(l => l.status === 'atrasado').length})</TabsTrigger>
+            <TabsTrigger value="devolvidos">Devolvidos ({loans.filter(l => l.status === 'devolvido').length})</TabsTrigger>
+          </TabsList>
 
-        <TabsContent value="ativos" className="mt-6">
-          {filterLoans('ativos').map(loan => <LoanRow key={loan.id} loan={loan} />)}
-        </TabsContent>
+          <TabsContent value="ativos" className="mt-6">
+            {renderTabContent('ativos', 'Nenhum empréstimo ativo')}
+          </TabsContent>
 
-        <TabsContent value="atrasados" className="mt-6">
-          {filterLoans('atrasados').map(loan => <LoanRow key={loan.id} loan={loan} />)}
-        </TabsContent>
+          <TabsContent value="atrasados" className="mt-6">
+            {renderTabContent('atrasados', 'Nenhum empréstimo atrasado')}
+          </TabsContent>
 
-        <TabsContent value="devolvidos" className="mt-6">
-          {filterLoans('devolvidos').map(loan => <LoanRow key={loan.id} loan={loan} />)}
-        </TabsContent>
-      </Tabs>
+          <TabsContent value="devolvidos" className="mt-6">
+            {renderTabContent('devolvidos', 'Nenhum empréstimo devolvido')}
+          </TabsContent>
+        </Tabs>
+      )}
 
       <AlertDialog open={!!returningLoan} onOpenChange={(open) => !open && setReturningLoan(null)}>
         <AlertDialogContent>
@@ -147,21 +167,10 @@ export default function LoansAdmin() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleReturn}>Confirmar</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={!!deletingLoan} onOpenChange={(open) => !open && setDeletingLoan(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
-            <AlertDialogDescription>Excluir este registro de empréstimo?</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground">Excluir</AlertDialogAction>
+            <AlertDialogCancel disabled={isSubmitting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleReturn} disabled={isSubmitting}>
+              {isSubmitting ? 'Registrando...' : 'Confirmar'}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
