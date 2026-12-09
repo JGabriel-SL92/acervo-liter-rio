@@ -132,7 +132,7 @@ export default function UsersAdmin() {
           value={formData.senha}
           onChange={(e) => setFormData({ ...formData, senha: e.target.value })}
           required={!editingUser}
-          minLength={6}
+          minLength={12}
         />
       </div>
 

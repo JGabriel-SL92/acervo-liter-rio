@@ -37,7 +37,7 @@ function createUsersRouter(prisma, authenticate, requireRoles) {
       const body = requirePlainObject(req.body);
       const name = requireNonEmptyString(body.name, 'Nome');
       const email = requireValidEmail(body.email);
-      const password = requirePassword(body.password, 6);
+      const password = requirePassword(body.password);
       const role = body.role !== undefined ? requireValidRole(body.role) : 'NORMAL';
 
       if (body.active !== undefined && typeof body.active !== 'boolean') {
@@ -91,7 +91,7 @@ function createUsersRouter(prisma, authenticate, requireRoles) {
         }
         // Empty string leaves current password unchanged on edit forms
         if (body.password.length > 0) {
-          requirePassword(body.password, 6);
+          requirePassword(body.password);
           data.passwordHash = await bcrypt.hash(body.password, 12);
         }
       }
@@ -99,6 +99,8 @@ function createUsersRouter(prisma, authenticate, requireRoles) {
       await syncOverdueLoans(prisma);
 
       const updatedUser = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${req.params.id} FOR UPDATE`;
+
         const existing = await tx.user.findUnique({ where: { id: req.params.id } });
         if (!existing) {
           throw new HttpError(404, 'Usuário não encontrado.');
@@ -151,6 +153,8 @@ function createUsersRouter(prisma, authenticate, requireRoles) {
       await syncOverdueLoans(prisma);
 
       const deactivated = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${req.params.id} FOR UPDATE`;
+
         const existing = await tx.user.findUnique({ where: { id: req.params.id } });
         if (!existing) {
           throw new HttpError(404, 'Usuário não encontrado.');

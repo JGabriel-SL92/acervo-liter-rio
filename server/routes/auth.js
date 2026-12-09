@@ -23,7 +23,7 @@ function createAuthRouter(prisma, authenticate) {
       const body = requirePlainObject(req.body);
       const name = requireNonEmptyString(body.name, 'Nome');
       const email = requireValidEmail(body.email);
-      const password = requirePassword(body.password, 6);
+      const password = requirePassword(body.password);
 
       const exists = await prisma.user.findUnique({ where: { email } });
       if (exists) {

@@ -3,7 +3,7 @@
 
 ## Requisitos
 
-- Node.js e npm
+- Node.js 20 ou superior e npm
 - PostgreSQL local
 
 ## Configuração local
@@ -37,4 +37,8 @@
    ```
 
 O seed pode ser executado novamente sem redefinir a senha de um super administrador já existente. Use somente credenciais locais fortes e mantenha o arquivo `.env` fora do Git.
+
+## Validação e produção
+
+Execute os testes automatizados com `npm test`. Para implantação, backups e recomendações de segurança, consulte [docs/producao.md](docs/producao.md).
   

@@ -3,6 +3,7 @@ const { HttpError } = require('./errors');
 const USER_ROLES = ['NORMAL', 'ADMIN', 'SUPER_ADMIN'];
 const LOAN_DURATION_DAYS = 10;
 const MAX_RENEWALS = 3;
+const MIN_PASSWORD_LENGTH = 12;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const userPublicSelect = {
@@ -72,7 +73,7 @@ function requireValidEmail(value) {
 /**
  * Validates a password string with minimum length requirement.
  */
-function requirePassword(value, minLength = 6) {
+function requirePassword(value, minLength = MIN_PASSWORD_LENGTH) {
   if (typeof value !== 'string' || value.length < minLength) {
     throw new HttpError(400, `A senha deve ter pelo menos ${minLength} caracteres.`);
   }
@@ -150,6 +151,7 @@ module.exports = {
   USER_ROLES,
   LOAN_DURATION_DAYS,
   MAX_RENEWALS,
+  MIN_PASSWORD_LENGTH,
   userPublicSelect,
   loanInclude,
   requirePlainObject,

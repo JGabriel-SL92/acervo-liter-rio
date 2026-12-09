@@ -7,8 +7,8 @@ const { userPublicSelect } = require('./validation');
  */
 function getJwtSecret() {
   const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error('JWT_SECRET não configurado. Crie server/.env a partir de server/.env.example.');
+  if (!secret || secret.length < 32) {
+    throw new Error('JWT_SECRET não configurado ou muito curto. Configure um segredo aleatório com pelo menos 32 caracteres.');
   }
   return secret;
 }
@@ -30,22 +30,28 @@ function createAuthMiddleware(prisma) {
       return res.status(401).json({ message: 'Autenticação necessária.' });
     }
 
+    let payload;
     try {
-      const payload = jwt.verify(authorization.slice(7), getJwtSecret());
-      const user = await prisma.user.findUnique({
-        where: { id: payload.sub },
-        select: userPublicSelect,
-      });
-
-      if (!user || !user.active) {
-        return res.status(401).json({ message: 'Sessão inválida ou usuário inativo.' });
-      }
-
-      req.user = user;
-      return next();
+      payload = jwt.verify(authorization.slice(7), getJwtSecret());
     } catch {
       return res.status(401).json({ message: 'Token inválido ou expirado.' });
     }
+
+    if (!payload || typeof payload.sub !== 'string') {
+      return res.status(401).json({ message: 'Token inválido ou expirado.' });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: userPublicSelect,
+    });
+
+    if (!user || !user.active) {
+      return res.status(401).json({ message: 'Sessão inválida ou usuário inativo.' });
+    }
+
+    req.user = user;
+    return next();
   });
 
   const requireRoles = (...roles) => (req, res, next) => {

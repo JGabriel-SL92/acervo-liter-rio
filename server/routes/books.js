@@ -104,6 +104,8 @@ function createBooksRouter(prisma, authenticate, requireRoles) {
       }
 
       const book = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Book" WHERE id = ${req.params.id} FOR UPDATE`;
+
         const existing = await tx.book.findUnique({ where: { id: req.params.id } });
         if (!existing || !existing.active) {
           throw new HttpError(404, 'Livro não encontrado.');
@@ -150,6 +152,8 @@ function createBooksRouter(prisma, authenticate, requireRoles) {
     requireAdmin,
     asyncRoute(async (req, res) => {
       const book = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Book" WHERE id = ${req.params.id} FOR UPDATE`;
+
         const existing = await tx.book.findUnique({ where: { id: req.params.id } });
         if (!existing || !existing.active) {
           throw new HttpError(404, 'Livro não encontrado.');

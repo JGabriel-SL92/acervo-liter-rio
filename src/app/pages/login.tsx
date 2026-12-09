@@ -53,8 +53,8 @@ export default function Login() {
       return;
     }
 
-    if (registerData.senha.length < 6) {
-      toast.error('A senha deve ter pelo menos 6 caracteres');
+    if (registerData.senha.length < 12) {
+      toast.error('A senha deve ter pelo menos 12 caracteres');
       return;
     }
 
@@ -175,11 +175,11 @@ export default function Login() {
                     <Input
                       id="register-senha"
                       type="password"
-                      placeholder="Mínimo 6 caracteres"
+                      placeholder="Mínimo 12 caracteres"
                       value={registerData.senha}
                       onChange={(e) => setRegisterData({ ...registerData, senha: e.target.value })}
                       required
-                      minLength={6}
+                      minLength={12}
                     />
                   </div>
                   <div className="space-y-2">
@@ -191,7 +191,7 @@ export default function Login() {
                       value={registerData.confirmarSenha}
                       onChange={(e) => setRegisterData({ ...registerData, confirmarSenha: e.target.value })}
                       required
-                      minLength={6}
+                      minLength={12}
                     />
                   </div>
                 </CardContent>

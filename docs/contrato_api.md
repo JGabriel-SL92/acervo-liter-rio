@@ -126,7 +126,7 @@ Todas as respostas de erro seguem o formato JSON `{ "message": "Descrição clar
 ### `POST /api/auth/register`
 - **Acesso**: Público.
 - **Entrada**:
-  - Obrigatórios: `name` (`string` não vazia), `email` (`string` em formato válido), `password` (`string`, mínimo 6 caracteres).
+  - Obrigatórios: `name` (`string` não vazia), `email` (`string` em formato válido), `password` (`string`, mínimo 12 caracteres).
   - Campos como `role` ou `active` enviados pelo cliente são ignorados (perfil sempre `NORMAL`, `active: true`).
 - **Resposta `201 Created`**: `{ "user": { id, name, email, role, active, createdAt }, "token": "<jwt>" }`.
 - **Erros**: `400`, `409` (email já cadastrado).
@@ -239,7 +239,7 @@ Todas as respostas de erro seguem o formato JSON `{ "message": "Descrição clar
 ### `POST /api/users`
 - **Acesso**: Somente `SUPER_ADMIN`.
 - **Entrada**:
-  - Obrigatórios: `name`, `email`, `password` (mínimo 6 caracteres).
+  - Obrigatórios: `name`, `email`, `password` (mínimo 12 caracteres).
   - Opcionais: `role` (`NORMAL` | `ADMIN` | `SUPER_ADMIN`, padrão `NORMAL`), `active` (`boolean`, padrão `true`).
 - **Resposta `201 Created`**: `{ "user": { id, name, email, role, active, createdAt } }`.
 - **Erros**: `400`, `401`, `403`, `409` (email já cadastrado).
@@ -247,7 +247,7 @@ Todas as respostas de erro seguem o formato JSON `{ "message": "Descrição clar
 ### `PATCH /api/users/:id`
 - **Acesso**: Somente `SUPER_ADMIN`.
 - **Entrada** (parcial — ao menos um campo permitido):
-  - Opcionais: `name`, `email`, `password` (se enviada e não vazia, mínimo 6 caracteres; vazia/omitida mantém a atual), `role` (`NORMAL` | `ADMIN` | `SUPER_ADMIN`), `active` (`boolean`).
+  - Opcionais: `name`, `email`, `password` (se enviada e não vazia, mínimo 12 caracteres; vazia/omitida mantém a atual), `role` (`NORMAL` | `ADMIN` | `SUPER_ADMIN`), `active` (`boolean`).
 - **Regras**:
   - Impede alterar o próprio `role` ou desativar a própria conta.
   - Impede desativar (`active = false`) usuário com empréstimos `ACTIVE` ou `OVERDUE`.
